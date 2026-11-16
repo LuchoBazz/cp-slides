@@ -150,6 +150,11 @@ const CSS = `
 .note{background:var(--sheet);border:1px solid var(--rule);border-left:4px solid var(--hl-solid);border-radius:4px 10px 10px 4px;padding:10px 14px;font-size:16px;line-height:1.45;min-height:72px}
 .rail-track{display:block;height:4px;border-radius:2px;background:var(--rule);overflow:hidden}
 .rail-fill{display:block;height:100%;background:var(--accent);transition:width .35s ease}
+.rail-wrap{position:relative;display:block}
+.rail-dot{position:absolute;top:50%;width:9px;height:9px;border-radius:50%;transform:translate(-50%,-50%);background:var(--paper);border:2px solid var(--faint);pointer-events:none;transition:width .2s,height .2s,background-color .2s,border-color .2s}
+.rail-dot.here{width:15px;height:15px;border:3px solid var(--hl-solid);animation:railPulse 1.6s ease-in-out infinite}
+.rail-dot.here.played{background:var(--hl-solid);animation:none}
+@keyframes railPulse{0%,100%{box-shadow:0 0 0 0 var(--hl)}50%{box-shadow:0 0 0 6px var(--hl)}}
 .agenda-row{display:flex;align-items:center;gap:14px;width:100%;padding:15px 4px;border:0;border-bottom:1px solid var(--rule);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
 .agenda-row:hover .ag-name{color:var(--accent)}
 .link{color:var(--accent);text-decoration:none;border-bottom:1px solid var(--accent-soft)}
@@ -381,6 +386,8 @@ function CodeBlock({ lines, active = -1, ctx = [], bad = [], strike = [], size =
    Stepper: shared playback engine for every synced animation
    ========================================================================== */
 const StepCtx = createContext<React.MutableRefObject<StepHandle | null> | null>(null);
+// Tells the deck that the current slide's animation has been started (drives the rail marker).
+const PlayedCtx = createContext<(() => void) | null>(null);
 const SPEEDS: Record<SpeedKey, number> = { slow: 1400, normal: 800, fast: 330 };
 
 function useStepper(total: number, resetKey: string | number): StepperApi {
@@ -421,6 +428,11 @@ function useStepper(total: number, resetKey: string | number): StepperApi {
       if (safeI >= last) { setI(0); setPlaying(true); } else setPlaying((p) => !p);
     },
   };
+
+  const onPlayed = useContext(PlayedCtx);
+  useEffect(() => {
+    if ((safeI > 0 || playing) && onPlayed) onPlayed();
+  }, [safeI, playing, onPlayed]);
 
   const reg = useContext(StepCtx);
   const apiRef = useRef(api);
@@ -3135,30 +3147,31 @@ function PracticeSlide() {
    ========================================================================== */
 type AnySlideProps = { jumpSection?: (sid: number) => void };
 
-const SLIDES: Array<{ s: number; code: string; C: React.ComponentType<AnySlideProps> }> = [
+// anim: the slide has a step animation (Play / ↓ / Space); the top rail marks it.
+const SLIDES: Array<{ s: number; code: string; C: React.ComponentType<AnySlideProps>; anim?: boolean }> = [
   { s: 0, code: "", C: TitleSlide as React.ComponentType<AnySlideProps> },
   { s: 1, code: "1.1", C: AnatomySlide },
-  { s: 1, code: "1.2", C: CallStackSlide },
-  { s: 1, code: "1.3", C: NaiveFibSlide },
+  { s: 1, code: "1.2", C: CallStackSlide, anim: true },
+  { s: 1, code: "1.3", C: NaiveFibSlide, anim: true },
   { s: 1, code: "1.4", C: OverlapSlide },
   { s: 1, code: "1.5", C: BlowupSlide },
   { s: 2, code: "2.1", C: CoreIdeasSlide },
   { s: 2, code: "2.2", C: CacheSetupSlide },
-  { s: 2, code: "2.3", C: MemoFibSlide },
+  { s: 2, code: "2.3", C: MemoFibSlide, anim: true },
   { s: 2, code: "2.4", C: PruneSlide },
   { s: 3, code: "3.1", C: WhyBottomUpSlide },
   { s: 3, code: "3.2", C: StateSlide },
-  { s: 3, code: "3.3", C: TabulationSlide },
+  { s: 3, code: "3.3", C: TabulationSlide, anim: true },
   { s: 3, code: "3.4", C: CompareSlide },
   { s: 4, code: "4.1", C: CoinProblemSlide },
   { s: 4, code: "4.2", C: RecurrenceSlide },
-  { s: 4, code: "4.3", C: CoinTabSlide },
+  { s: 4, code: "4.3", C: CoinTabSlide, anim: true },
   { s: 4, code: "4.4", C: UnreachableSlide },
   { s: 5, code: "5.1", C: KnapProblemSlide },
-  { s: 5, code: "5.2", C: KnapRecursionSlide },
+  { s: 5, code: "5.2", C: KnapRecursionSlide, anim: true },
   { s: 5, code: "5.3", C: KnapRecurrenceSlide },
-  { s: 5, code: "5.4", C: BookShopMemoSlide },
-  { s: 5, code: "5.5", C: KnapOneRowSlide },
+  { s: 5, code: "5.4", C: BookShopMemoSlide, anim: true },
+  { s: 5, code: "5.5", C: KnapOneRowSlide, anim: true },
   { s: 6, code: "6.1", C: ChecklistSlide },
   { s: 6, code: "6.2", C: PracticeSlide },
 ];
@@ -3166,7 +3179,7 @@ const SLIDES: Array<{ s: number; code: string; C: React.ComponentType<AnySlidePr
 /* ============================================================================
    Deck chrome
    ========================================================================== */
-function TopRail({ idx, jumpSection }: { idx: number; jumpSection: (sid: number) => void }) {
+function TopRail({ idx, played, jumpSection }: { idx: number; played: boolean; jumpSection: (sid: number) => void }) {
   return (
     <div className="flex gap-3 px-12 pt-4" style={{ height: 50 }}>
       {SECTIONS.map((sec) => {
@@ -3180,15 +3193,24 @@ function TopRail({ idx, jumpSection }: { idx: number; jumpSection: (sid: number)
             key={sec.id}
             type="button"
             onClick={() => jumpSection(sec.id)}
-            aria-label={`Section ${sec.id}: ${sec.name}, ${sec.minutes} minutes`}
+            aria-label={`Section ${sec.id}: ${sec.name}, ${sec.minutes} minutes${here && SLIDES[idx].anim ? ", current slide has an animation" : ""}`}
             style={{ flexGrow: sec.minutes, flexBasis: 0, minWidth: 140, whiteSpace: "nowrap", background: "none", border: 0, padding: 0, cursor: "pointer", textAlign: "left", color: "inherit" }}
           >
             <span className="flex justify-between" style={{ fontSize: 12.5 }}>
               <span className={here ? "ink" : "muted"} style={{ fontWeight: here ? 700 : 400 }}>{sec.id}. {sec.short}</span>
               <span className="faint">{sec.minutes} min</span>
             </span>
-            <span className="rail-track" style={{ marginTop: 5 }}>
-              <span className="rail-fill" style={{ width: `${done * 100}%` }} />
+            <span className="rail-wrap" style={{ marginTop: 5 }}>
+              <span className="rail-track">
+                <span className="rail-fill" style={{ width: `${done * 100}%` }} />
+              </span>
+              {own.filter((x) => x.anim).map((x) => (
+                <span
+                  key={x.i}
+                  className={`rail-dot ${x.i === idx ? "here" : ""} ${x.i === idx && played ? "played" : ""}`}
+                  style={{ left: `${((x.i - first + 1) / own.length) * 100}%` }}
+                />
+              ))}
             </span>
           </button>
         );
@@ -3199,6 +3221,9 @@ function TopRail({ idx, jumpSection }: { idx: number; jumpSection: (sid: number)
 
 export default function DynamicProgrammingDeck() {
   const [idx, setIdx] = useState(0);
+  const [played, setPlayed] = useState(false);
+  useEffect(() => { setPlayed(false); }, [idx]);
+  const markPlayed = useCallback(() => setPlayed(true), []);
   const [dark, setDark] = useState(() => {
     try {
       return window.matchMedia("(prefers-color-scheme: dark)").matches;
@@ -3279,11 +3304,13 @@ export default function DynamicProgrammingDeck() {
       <style>{CSS}</style>
       <div ref={wrapRef} className="w-full h-full flex items-center justify-center overflow-hidden">
         <div className="stage flex flex-col" style={{ width: STAGE_W, height: STAGE_H, transform: `scale(${scale})`, flexShrink: 0 }}>
-          <TopRail idx={idx} jumpSection={jumpSection} />
+          <TopRail idx={idx} played={played} jumpSection={jumpSection} />
           <main className="flex-1 min-h-0 px-12" style={{ paddingTop: 20, paddingBottom: 12 }}>
             <div key={idx} className="slide-enter h-full">
               <StepCtx.Provider value={stepReg}>
-                <Cur jumpSection={jumpSection} />
+                <PlayedCtx.Provider value={markPlayed}>
+                  <Cur jumpSection={jumpSection} />
+                </PlayedCtx.Provider>
               </StepCtx.Provider>
             </div>
           </main>
