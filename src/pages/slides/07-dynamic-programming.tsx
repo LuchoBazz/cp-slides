@@ -70,11 +70,34 @@ interface TreeSVGProps {
   nodes: TreeNode[]; layout: LayoutResult;
   stateOf: (id: number) => TreeNodeState;
   height?: number; onHoverN?: (n: number | null) => void;
-  dx?: number; dy?: number; nw?: number; nh?: number;
+  dx?: number; dy?: number; nw?: number; nh?: number; label?: (nd: TreeNode) => string;
 }
 interface TitleSlideProps { jumpSection: (sid: number) => void; }
 interface CacheTab { label: string; file: string; lines: string[]; active: number; text: string; }
 interface CoinRow2Props { title: string; res: { picks: number[]; ok: boolean }; tone: string; }
+interface KnapItem { w: number; v: number; }
+interface GridArc { fr: number; fc: number; tr: number; tc: number; kind?: string; label?: string; }
+interface GridSVGProps {
+  rows: string[][]; cls?: (r: number, c: number) => string; arcs?: GridArc[];
+  rowLabels?: string[]; rowCls?: (r: number) => string;
+  cw?: number; ch?: number; gap?: number; rgap?: number; lw?: number;
+  onCell?: (r: number, c: number) => void; maxWidth?: number;
+}
+interface KnapTreeStep {
+  line: number; active: number | null; note: string;
+  status: Record<number, string>; vals: Record<number, number>;
+  visible: number; calls: number; final?: boolean;
+}
+interface KnapTreeSim { nodes: TreeNode[]; js: number[]; steps: KnapTreeStep[]; result: number; }
+interface MemoStep {
+  line: number; note: string; memo: number[][]; stack: [number, number][];
+  calls: number; hits: number; hit?: boolean; pre?: boolean; final?: boolean; out?: number;
+}
+interface Knap1DStep {
+  line: number; note: string; dp: number[];
+  i?: number; j?: number; read?: number; reused?: boolean; improved?: boolean;
+  touched?: number[]; ctx?: number[]; final?: boolean; out?: number;
+}
 
 const STAGE_W = 1280;
 const STAGE_H = 720;
@@ -190,6 +213,7 @@ const CSS = `
 .bar.sel{fill:var(--hl-solid);opacity:1}
 .gridline{stroke:var(--rule);stroke-width:1;stroke-dasharray:2 4}
 .axis{fill:var(--faint);font-size:11px;font-family:"JetBrains Mono",ui-monospace,monospace}
+.axis.on{fill:var(--accent);font-weight:700}
 .thr{stroke:var(--bad);stroke-width:1.5;stroke-dasharray:6 4}
 .thr-l{fill:var(--bad);font-size:12px}
 .verdict{display:inline-flex;align-items:center;min-height:36px;padding:4px 14px;border-radius:6px;font-weight:700;font-size:16px}
@@ -234,7 +258,8 @@ const SECTIONS: Section[] = [
   { id: 2, name: "Top-down DP: memoization", short: "Memoization", minutes: 30 },
   { id: 3, name: "Bottom-up DP: tabulation", short: "Tabulation", minutes: 25 },
   { id: 4, name: "Coin change", short: "Coin change", minutes: 20 },
-  { id: 5, name: "Summary and practice", short: "Summary", minutes: 5 },
+  { id: 5, name: "0/1 knapsack", short: "Knapsack", minutes: 25 },
+  { id: 6, name: "Summary and practice", short: "Summary", minutes: 5 },
 ];
 
 /* ============================================================================
@@ -697,7 +722,7 @@ function stackPath(nodes: TreeNode[], active: number | null): number[] {
   return p.reverse();
 }
 
-function treeStepState(s: FibStep, id: number): TreeNodeState {
+function treeStepState(s: Pick<FibStep, "status" | "active" | "visible" | "vals">, id: number): TreeNodeState {
   const status = s.status[id] || "";
   return {
     visible: id < s.visible,
@@ -707,7 +732,7 @@ function treeStepState(s: FibStep, id: number): TreeNodeState {
   };
 }
 
-function TreeSVG({ nodes, layout, stateOf, height = 320, onHoverN, dx = 58, dy = 58, nw = 44, nh = 26 }: TreeSVGProps) {
+function TreeSVG({ nodes, layout, stateOf, height = 320, onHoverN, dx = 58, dy = 58, nw = 44, nh = 26, label = (nd) => `f(${nd.n})` }: TreeSVGProps) {
   const { pos, leaves, depth } = layout;
   const W = Math.max(leaves, 1) * dx;
   const H = (depth + 1) * dy;
@@ -741,7 +766,7 @@ function TreeSVG({ nodes, layout, stateOf, height = 320, onHoverN, dx = 58, dy =
             onMouseLeave={onHoverN ? () => onHoverN(null) : undefined}
           >
             <rect x={X(nd.id) - nw / 2} y={Y(nd.id) - nh / 2} width={nw} height={nh} rx={nh / 2} />
-            <text x={X(nd.id)} y={Y(nd.id) + 4.5} textAnchor="middle">{`f(${nd.n})`}</text>
+            <text x={X(nd.id)} y={Y(nd.id) + 4.5} textAnchor="middle">{label(nd)}</text>
             {s.val !== undefined && s.visible ? (
               <text className="val" x={X(nd.id)} y={Y(nd.id) + nh / 2 + 12} textAnchor="middle">{`= ${s.val}`}</text>
             ) : null}
@@ -780,7 +805,7 @@ function TitleSlide({ jumpSection }: TitleSlideProps) {
           programming
         </h1>
         <p className="muted" style={{ fontSize: 21, lineHeight: 1.45, marginTop: 22, maxWidth: 620 }}>
-          From a recursion that times out to a table that runs in linear time, and the coin change problem that ties it together.
+          From a recursion that times out to a table that runs in linear time, and the coin change and knapsack problems that tie it together.
         </p>
         <div className="panel mt-8 px-5 pt-3 pb-3" style={{ maxWidth: 720 }}>
           <ArraySVG values={values} cls={cls} arcs={arcs} cw={48} ch={42} top={58} />
@@ -790,7 +815,7 @@ function TitleSlide({ jumpSection }: TitleSlideProps) {
       <div className="flex flex-col justify-center">
         <div className="flex items-baseline justify-between rule-b pb-3">
           <span style={{ fontSize: 20, fontWeight: 700 }}>Today's session</span>
-          <span className="muted" style={{ fontSize: 15 }}>100 minutes</span>
+          <span className="muted" style={{ fontSize: 15 }}>{SECTIONS.reduce((a, sec) => a + sec.minutes, 0)} minutes</span>
         </div>
         {SECTIONS.map((sec) => (
           <button key={sec.id} type="button" className="agenda-row" onClick={() => jumpSection(sec.id)}>
@@ -2321,7 +2346,660 @@ function UnreachableSlide() {
 }
 
 /* ============================================================================
-   5.1 The DP checklist
+   Knapsack helpers: 2D table, greedy baseline, and a 2D version of ArraySVG
+   ========================================================================== */
+function knapTable(items: KnapItem[], x: number): number[][] {
+  const dp: number[][] = [Array(x + 1).fill(0) as number[]];
+  items.forEach((it, k) => {
+    const prev = dp[k];
+    dp.push(prev.map((skip, j) => (it.w <= j ? Math.max(skip, prev[j - it.w] + it.v) : skip)));
+  });
+  return dp;
+}
+function knapPicks(items: KnapItem[], x: number): number[] {
+  const dp = knapTable(items, x);
+  const picks: number[] = [];
+  let j = x;
+  for (let i = items.length; i >= 1; i--) {
+    if (dp[i][j] !== dp[i - 1][j]) { picks.push(i - 1); j -= items[i - 1].w; }
+  }
+  return picks.reverse();
+}
+const ratioOrder = (items: KnapItem[]): number[] =>
+  items.map((_, k) => k).sort((a, b) => items[b].v / items[b].w - items[a].v / items[a].w);
+function greedyKnap(items: KnapItem[], x: number): number[] {
+  let rem = x;
+  const picks: number[] = [];
+  ratioOrder(items).forEach((k) => {
+    if (items[k].w <= rem) { picks.push(k); rem -= items[k].w; }
+  });
+  return picks;
+}
+const knapRowLabels = (items: KnapItem[]) => ["0 · none", ...items.map((it, k) => `${k + 1} · w${it.w} v${it.v}`)];
+
+function GridSVG({ rows, cls = () => "", arcs = [], rowLabels = [], rowCls = () => "", cw = 40, ch = 30, gap = 5, rgap = 14, lw = 0, onCell, maxWidth }: GridSVGProps) {
+  const uid = useMemo(() => "g" + Math.random().toString(36).slice(2, 9), []);
+  const R = rows.length;
+  const C = R ? rows[0].length : 0;
+  const TH = 18;
+  const W = lw + C * cw + Math.max(C - 1, 0) * gap + 4;
+  const H = TH + R * ch + Math.max(R - 1, 0) * rgap + 2;
+  const cx = (c: number) => lw + 2 + c * (cw + gap) + cw / 2;
+  const top = (r: number) => TH + r * (ch + rgap);
+  const byTo: Record<string, number> = {};
+  arcs.forEach((a) => { const k = `${a.tr},${a.tc}`; byTo[k] = (byTo[k] || 0) + 1; });
+  const seen: Record<string, number> = {};
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} width="100%" style={{ display: "block", maxWidth: maxWidth || W, margin: "0 auto" }} role="img" aria-label="DP table">
+      <defs>
+        {["acc", "good", "mut", "bad"].map((k) => (
+          <marker key={k} id={`${uid}-${k}`} viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" className={`mk-${k}`} />
+          </marker>
+        ))}
+      </defs>
+      {lw ? <text className="axis" x={lw - 8} y={12} textAnchor="end">j</text> : null}
+      {Array.from({ length: C }, (_, c) => (
+        <text key={`h${c}`} className="axis" x={cx(c)} y={12} textAnchor="middle">{c}</text>
+      ))}
+      {rowLabels.map((l, r) => (
+        <text key={`l${r}`} className={`axis ${rowCls(r)}`} x={lw - 8} y={top(r) + ch / 2 + 4} textAnchor="end">{l}</text>
+      ))}
+      {rows.map((row, r) => row.map((v, c) => (
+        <g key={`${r}-${c}`} className={`ac ${cls(r, c)}`} onClick={onCell ? () => onCell(r, c) : undefined} style={{ cursor: onCell ? "pointer" : "default" }}>
+          <rect x={cx(c) - cw / 2} y={top(r)} width={cw} height={ch} rx="5" />
+          <text className="v" x={cx(c)} y={top(r) + ch / 2 + 5} textAnchor="middle">{v}</text>
+        </g>
+      )))}
+      {arcs.map((a, k) => {
+        const kind = a.kind || "acc";
+        const key = `${a.tr},${a.tc}`;
+        const m = byTo[key];
+        seen[key] = (seen[key] || 0) + 1;
+        const off = (seen[key] - 1 - (m - 1) / 2) * Math.min(12, cw / (m + 1));
+        const x1 = cx(a.fc);
+        const y1 = top(a.fr) + ch + 1;
+        const x2 = cx(a.tc) + off;
+        const y2 = top(a.tr) - 1;
+        return (
+          <g key={`arc${k}`}>
+            <path d={`M ${x1} ${y1} L ${x2} ${y2}`} className={`arc ${kind}`} markerEnd={`url(#${uid}-${kind})`} />
+            {a.label ? (
+              <text className={`arclbl ${kind}`} x={(x1 + x2) / 2} y={(y1 + y2) / 2 + 4} textAnchor="middle">{a.label}</text>
+            ) : null}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+/* ============================================================================
+   5.1 0/1 knapsack: the problem and why greedy fails
+   ========================================================================== */
+const CSES_BOOKS: KnapItem[] = [{ w: 4, v: 5 }, { w: 8, v: 12 }, { w: 5, v: 8 }, { w: 3, v: 1 }];
+const KNAP_GREEDY_PRESETS = [
+  { value: "a", label: "x = 7", items: [{ w: 3, v: 4 }, { w: 4, v: 5 }, { w: 5, v: 7 }], x: 7 },
+  { value: "b", label: "x = 10", items: [{ w: 6, v: 30 }, { w: 5, v: 20 }, { w: 5, v: 20 }], x: 10 },
+  { value: "c", label: "x = 10, 4 items", items: CSES_BOOKS, x: 10 },
+];
+
+function KnapRow({ title, items, picks, x, tone }: { title: string; items: KnapItem[]; picks: number[]; x: number; tone: string }) {
+  const used = picks.reduce((a, k) => a + items[k].w, 0);
+  const value = picks.reduce((a, k) => a + items[k].v, 0);
+  return (
+    <div>
+      <div className="flex justify-between" style={{ fontSize: 15.5 }}>
+        <span style={{ fontWeight: 700 }}>{title}</span>
+        <span className="mono">value {value}</span>
+      </div>
+      <div className="flex mt-2" style={{ gap: 3, height: 42 }}>
+        {picks.map((k) => (
+          <div key={k} className={`coinseg ${tone}`} style={{ flexGrow: items[k].w, flexBasis: 0, fontSize: 13.5 }}>{`w${items[k].w} v${items[k].v}`}</div>
+        ))}
+        {used < x ? (
+          <div className="coinseg faint" style={{ flexGrow: x - used, flexBasis: 0, border: "1.5px dashed var(--rule)", fontSize: 13, fontWeight: 400 }}>{x - used} free</div>
+        ) : null}
+      </div>
+      <div className="mono muted mt-1" style={{ fontSize: 13.5 }}>
+        {`weight ${picks.map((k) => items[k].w).join(" + ")} = ${used} of ${x}, value ${picks.map((k) => items[k].v).join(" + ")} = ${value}`}
+      </div>
+    </div>
+  );
+}
+
+function KnapProblemSlide() {
+  const [pk, setPk] = useState("a");
+  const [reveal, setReveal] = useState(false);
+  useEffect(() => { setReveal(false); }, [pk]);
+  const p = KNAP_GREEDY_PRESETS.find((q) => q.value === pk)!;
+  const g = greedyKnap(p.items, p.x);
+  const o = knapPicks(p.items, p.x);
+  const gv = g.reduce((a, k) => a + p.items[k].v, 0);
+  const ov = o.reduce((a, k) => a + p.items[k].v, 0);
+  const order = ratioOrder(p.items).map((k) => `w${p.items[k].w} v${p.items[k].v} (${(p.items[k].v / p.items[k].w).toFixed(2)})`).join(", ");
+  let note = "Ask the room first: is greedy's answer optimal here?";
+  if (reveal) {
+    note = gv < ov
+      ? `Greedy gets ${gv}, the optimum is ${ov}. The best-ratio item leaves space nothing else fits. We must try both choices for every item.`
+      : `Here greedy happens to find ${ov}, the optimum. One lucky example proves nothing: the other two break it.`;
+  }
+  return (
+    <Slide title="The 0/1 knapsack problem" lede="Coin change with two twists: we maximize a value, and every item can be used at most once.">
+      <div className="grid h-full" style={{ gridTemplateColumns: "1fr 1fr", gap: 28 }}>
+        <div className="panel p-6 flex flex-col gap-4">
+          <span style={{ fontWeight: 700, fontSize: 22 }}>The classic statement</span>
+          <p style={{ fontSize: 17.5, lineHeight: 1.6 }}>
+            There are n items. Item i has weight wᵢ and value vᵢ. Choose a subset whose total weight is at most x, the capacity of the knapsack (often called W), and whose total value is as large as possible.
+          </p>
+          <p style={{ fontSize: 17.5, lineHeight: 1.6 }}>
+            Each item is taken whole, either 0 or 1 times. That is where the name comes from.
+          </p>
+          <div className="grid" style={{ gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+            <div>
+              <div className="muted" style={{ fontSize: 13.5 }}>Items (w, v), capacity x</div>
+              <pre className="mono sample">{"(3, 4)  (4, 5)  (5, 7)\nx = 7"}</pre>
+            </div>
+            <div>
+              <div className="muted" style={{ fontSize: 13.5 }}>Best value</div>
+              <pre className="mono sample">{"9\nitems 1 + 2, weight 7"}</pre>
+            </div>
+          </div>
+          <p className="muted" style={{ fontSize: 15.5, lineHeight: 1.5 }}>Brute force tries all 2ⁿ subsets. Fine for n = 20, hopeless for n = 100.</p>
+          <p className="muted" style={{ fontSize: 15.5, lineHeight: 1.5 }}>Greedy by ratio is optimal for the fractional knapsack, where you may take part of an item. The 0/1 rule is what breaks it.</p>
+        </div>
+        <div className="panel p-5 flex flex-col gap-3">
+          <div style={{ fontWeight: 700, fontSize: 19 }}>Does greedy work?</div>
+          <Seg options={KNAP_GREEDY_PRESETS.map((q) => ({ value: q.value, label: q.label }))} value={pk} onChange={setPk} label="Example" />
+          <p className="muted" style={{ fontSize: 15.5 }}>
+            Greedy: best value per weight first. <span className="mono ink" style={{ fontSize: 13.5 }}>{order}</span>
+          </p>
+          <KnapRow title="Greedy" items={p.items} picks={g} x={p.x} tone="acc" />
+          {reveal ? (
+            <KnapRow title="Optimal" items={p.items} picks={o} x={p.x} tone="good" />
+          ) : (
+            <div>
+              <button type="button" className="btn on" onClick={() => setReveal(true)}>Show the optimal answer</button>
+            </div>
+          )}
+          <Note>{note}</Note>
+        </div>
+      </div>
+    </Slide>
+  );
+}
+
+/* ============================================================================
+   5.2 The recursive solution of the classic knapsack
+   ========================================================================== */
+const KNAP_ITEMS: KnapItem[] = [{ w: 3, v: 4 }, { w: 4, v: 5 }, { w: 5, v: 7 }];
+const KNAP_REC = [
+  "// f(i, j): best value, items 1..i, capacity j",
+  "int f(int i, int j) {",
+  "    if (i == 0) return 0;            // no items left",
+  "    int best = f(i - 1, j);          // skip item i",
+  "    if (w[i] <= j)                   // fits? take it",
+  "        best = max(best, f(i - 1, j - w[i]) + v[i]);",
+  "    return best;",
+  "}",
+];
+const KNAP_REC_PRESETS = [
+  { value: "a", label: "3 items, x = 7", items: KNAP_ITEMS, x: 7 },
+  { value: "b", label: "4 items, x = 4", items: [{ w: 2, v: 3 }, { w: 1, v: 2 }, { w: 1, v: 4 }, { w: 1, v: 2 }], x: 4 },
+];
+
+function simulateKnapRec(items: KnapItem[], x: number): KnapTreeSim {
+  const nodes: TreeNode[] = [];
+  const js: number[] = [];
+  const steps: KnapTreeStep[] = [];
+  const status: Record<number, string> = {};
+  const vals: Record<number, number> = {};
+  let calls = 0;
+  const f = (i: number, j: number) => `f(${i}, ${j})`;
+  const snap = (line: number, active: number | null, note: string, extra?: Partial<KnapTreeStep>) =>
+    steps.push({ line, active, note, status: { ...status }, vals: { ...vals }, visible: nodes.length, calls, ...(extra || {}) });
+  snap(-1, null, `Items (w, v): ${items.map((it) => `(${it.w}, ${it.v})`).join(" ")}, capacity ${x}. Press Play or ↓ to evaluate ${f(items.length, x)}.`);
+  const call = (i: number, j: number, parent: number | null, depth: number): number => {
+    const id = nodes.length;
+    nodes.push({ id, n: i, parent, depth, children: [] });
+    js.push(j);
+    if (parent !== null) nodes[parent].children.push(id);
+    calls += 1;
+    status[id] = "active";
+    if (i === 0) {
+      vals[id] = 0;
+      snap(2, id, `Call ${f(0, j)}: no items left, so the best value is 0.`);
+      status[id] = "base";
+      return 0;
+    }
+    snap(3, id, `Call ${f(i, j)}. First option: skip item ${i}, so call ${f(i - 1, j)} and wait.`);
+    status[id] = "waiting";
+    const a = call(i - 1, j, id, depth + 1);
+    status[id] = "active";
+    const { w, v } = items[i - 1];
+    let best = a;
+    if (w > j) {
+      snap(4, id, `Skipping gives ${a}. Item ${i} weighs ${w} > ${j}, so taking it is not an option.`);
+    } else {
+      snap(4, id, `Skipping gives ${a}. Item ${i} weighs ${w} ≤ ${j}: also try taking it, with ${f(i - 1, j - w)}.`);
+      status[id] = "waiting";
+      const b = call(i - 1, j - w, id, depth + 1);
+      status[id] = "active";
+      best = Math.max(a, b + v);
+      snap(5, id, `Taking gives ${b} + ${v} = ${b + v}. best = max(${a}, ${b + v}) = ${best}.`);
+    }
+    vals[id] = best;
+    snap(6, id, `Return ${best} from ${f(i, j)}.`);
+    status[id] = "done";
+    return best;
+  };
+  const res = call(items.length, x, null, 0);
+  const seen = new Set<string>();
+  let repeats = 0;
+  nodes.forEach((nd) => {
+    const key = `${nd.n},${js[nd.id]}`;
+    if (seen.has(key) && nd.n > 0) { status[nd.id] = "dup"; repeats += 1; }
+    seen.add(key);
+  });
+  snap(-1, null, repeats
+    ? `${f(items.length, x)} = ${res}: ${calls} calls for only ${seen.size} distinct states (i, j). Each red node solves a state a second time, subtree and all.`
+    : `${f(items.length, x)} = ${res} in ${calls} calls. No state repeats here, but every item can double the calls: up to 2ⁿ in the worst case.`,
+  { final: true });
+  return { nodes, js, steps, result: res };
+}
+
+function KnapRecursionSlide() {
+  const [pk, setPk] = useState("a");
+  const p = KNAP_REC_PRESETS.find((q) => q.value === pk)!;
+  const sim = useMemo(() => simulateKnapRec(p.items, p.x), [pk]);
+  const layout = useMemo(() => layoutTree(sim.nodes), [sim]);
+  const st = useStepper(sim.steps.length, `krec${pk}`);
+  const s = sim.steps[st.i];
+  const path = stackPath(sim.nodes, s.active);
+  const distinct = new Set(sim.nodes.slice(0, s.visible).map((nd) => `${nd.n},${sim.js[nd.id]}`)).size;
+  return (
+    <Slide title="The recursive solution" lede="Look at the last item: either skip it or take it. Both choices leave a smaller knapsack problem.">
+      <div className="flex flex-col h-full gap-4">
+        <div className="grid flex-1 min-h-0" style={{ gridTemplateColumns: "520px 1fr", gap: 24 }}>
+          <div className="flex flex-col gap-3">
+            <CodeBlock title="knapsack_rec.cpp" lines={KNAP_REC} active={s.line} size={14} />
+            <Note>{s.note}</Note>
+            <div className="panel p-4 grid" style={{ gridTemplateColumns: "1fr 1fr 1fr", gap: 12 }}>
+              <Stat label="Calls so far" value={s.calls} />
+              <Stat label="Distinct states" value={distinct} tone="acc" />
+              <Stat label="Stack depth" value={path.length} />
+            </div>
+          </div>
+          <div className="panel p-4 flex flex-col">
+            <div className="flex items-center justify-between">
+              <span style={{ fontWeight: 700, fontSize: 17 }}>Recursion tree of f({p.items.length}, {p.x})</span>
+              <Seg options={KNAP_REC_PRESETS.map((q) => ({ value: q.value, label: q.label }))} value={pk} onChange={setPk} label="Items (w, v)" />
+            </div>
+            <div className="flex-1 min-h-0 flex items-center">
+              <TreeSVG
+                nodes={sim.nodes}
+                layout={layout}
+                stateOf={(id) => treeStepState(s, id)}
+                height={330}
+                dx={52}
+                dy={56}
+                nw={47}
+                label={(nd) => `f(${nd.n},${sim.js[nd.id]})`}
+              />
+            </div>
+            <Legend items={[["active", "executing now"], ["waiting", "on the stack"], ["done", "returned"], ["dup", "repeated state"]]} />
+          </div>
+        </div>
+        <StepControls st={st} />
+      </div>
+    </Slide>
+  );
+}
+
+/* ============================================================================
+   5.3 Knapsack state and recurrence
+   ========================================================================== */
+function KnapRecurrenceSlide() {
+  const X = 7;
+  const dp = useMemo(() => knapTable(KNAP_ITEMS, X), []);
+  const [sel, setSel] = useState<[number, number]>([2, 7]);
+  const [r, c] = sel;
+  const it = KNAP_ITEMS[r - 1];
+  const skip = dp[r - 1][c];
+  const canTake = it.w <= c;
+  const take = canTake ? dp[r - 1][c - it.w] + it.v : -1;
+  const best = dp[r][c];
+  const arcs: GridArc[] = [{ fr: r - 1, fc: c, tr: r, tc: c, kind: skip === best ? "good" : "acc" }];
+  if (canTake) arcs.push({ fr: r - 1, fc: c - it.w, tr: r, tc: c, kind: take === best ? "good" : "acc", label: `+${it.v}` });
+  const cls = (rr: number, cc: number) => {
+    if (rr === r && cc === c) return "cur";
+    if (rr === r - 1 && cc === c) return skip === best ? "good" : "read";
+    if (canTake && rr === r - 1 && cc === c - it.w) return take === best ? "good" : "read";
+    return "filled";
+  };
+  return (
+    <Slide title="Knapsack: state and recurrence" lede="Look at the last item. Either it stays out, or it goes in exactly once.">
+      <div className="grid h-full" style={{ gridTemplateColumns: "470px 1fr", gap: 28 }}>
+        <div className="panel p-6 flex flex-col gap-5">
+          <div>
+            <div className="muted" style={{ fontSize: 14 }}>State</div>
+            <div className="mono mt-1" style={{ fontSize: 16 }}>dp[i][j] = best value using items 1..i with total weight ≤ j</div>
+          </div>
+          <div>
+            <div className="muted" style={{ fontSize: 14 }}>Transition</div>
+            <div className="mono mt-2" style={{ fontSize: 16, lineHeight: 1.7 }}>
+              <div>dp[i][j] = max( dp[i − 1][j],</div>
+              <div style={{ paddingLeft: "15ch" }}>dp[i − 1][j − wᵢ] + vᵢ )</div>
+            </div>
+            <div className="muted mt-1" style={{ fontSize: 14 }}>skip item i, or take it (only if wᵢ ≤ j)</div>
+          </div>
+          <div>
+            <div className="muted" style={{ fontSize: 14 }}>Base case and answer</div>
+            <div className="mono mt-1" style={{ fontSize: 16 }}>dp[0][j] = 0, answer dp[n][x]</div>
+          </div>
+          <p className="muted" style={{ fontSize: 15.5, lineHeight: 1.55 }}>
+            In coin change, dp[i − c] came from the same table, so a coin could be used again. Here both options read row i − 1, where item i isn't allowed yet. That is what stops it from being used twice.
+          </p>
+        </div>
+        <div className="panel p-5 flex flex-col gap-4">
+          <div className="flex items-center justify-between">
+            <span style={{ fontWeight: 700, fontSize: 17 }}>Items (w, v) = (3, 4), (4, 5), (5, 7), x = 7. Click a cell.</span>
+            <span className="mono muted" style={{ fontSize: 14 }}>i = {r}, j = {c}</span>
+          </div>
+          <GridSVG
+            rows={dp.map((row) => row.map(String))}
+            cls={cls}
+            arcs={arcs}
+            rowLabels={knapRowLabels(KNAP_ITEMS)}
+            rowCls={(rr) => (rr === r ? "on" : "")}
+            cw={46}
+            ch={36}
+            rgap={18}
+            lw={84}
+            onCell={(rr, cc) => { if (rr >= 1) setSel([rr, cc]); }}
+          />
+          <div className="mono flex flex-col gap-2" style={{ fontSize: 15.5 }}>
+            <div className={skip === best ? "good" : "acc"} style={{ fontWeight: skip === best ? 700 : 400 }}>
+              {`skip item ${r}: dp[${r - 1}][${c}] = ${skip}${skip === best ? "   maximum" : ""}`}
+            </div>
+            {canTake ? (
+              <div className={take === best ? "good" : "acc"} style={{ fontWeight: take === best ? 700 : 400 }}>
+                {`take item ${r}: dp[${r - 1}][${c - it.w}] + ${it.v} = ${dp[r - 1][c - it.w]} + ${it.v} = ${take}${take === best ? "   maximum" : ""}`}
+              </div>
+            ) : (
+              <div className="muted">{`take item ${r}: weight ${it.w} > ${c}, it doesn't fit`}</div>
+            )}
+          </div>
+          <Note>{`dp[${r}][${c}] = ${best}. Both arrows start in row ${r - 1}: item ${r} is either left out or used exactly once. Weight ≤ j, not exactly j, so no INF is needed.`}</Note>
+        </div>
+      </div>
+    </Slide>
+  );
+}
+
+/* ============================================================================
+   5.4 Book Shop, top-down: recursion plus a memo, line-synced
+   ========================================================================== */
+const BOOK_MEMO_CODE = [
+  "#include <bits/stdc++.h>",
+  "using namespace std;",
+  "int n, x;  vector<int> h, s;              // price, pages",
+  "vector<vector<int>> memo;                 // -1 = not computed",
+  "int best(int i, int j) {                  // books 1..i, budget j",
+  "    if (i == 0) return 0;                 // no books left",
+  "    int &m = memo[i][j];",
+  "    if (m != -1) return m;                // solved before",
+  "    m = best(i - 1, j);                   // skip book i",
+  "    if (h[i] <= j)                        // buy it, if affordable",
+  "        m = max(m, best(i - 1, j - h[i]) + s[i]);",
+  "    return m;",
+  "}",
+  "int main() {",
+  "    cin >> n >> x;  h.resize(n + 1);  s.resize(n + 1);",
+  "    for (int i = 1; i <= n; i++) cin >> h[i];",
+  "    for (int i = 1; i <= n; i++) cin >> s[i];",
+  "    memo.assign(n + 1, vector<int>(x + 1, -1));",
+  "    cout << best(n, x) << '\\n';",
+  "}",
+];
+
+function simulateBookMemo(items: KnapItem[], x: number): MemoStep[] {
+  const n = items.length;
+  const memo = Array.from({ length: n + 1 }, () => Array(x + 1).fill(-1) as number[]);
+  const stack: [number, number][] = [];
+  const steps: MemoStep[] = [];
+  let calls = 0;
+  let hits = 0;
+  const b = (i: number, j: number) => `best(${i}, ${j})`;
+  const snap = (line: number, note: string, extra?: Partial<MemoStep>) =>
+    steps.push({ line, note, memo: memo.map((row) => row.slice()), stack: stack.map((f) => [f[0], f[1]] as [number, number]), calls, hits, ...(extra || {}) });
+  snap(-1, `The CSES sample: ${n} books, budget x = ${x}. Press Play or ↓ to run the program.`, { pre: true });
+  snap(14, `Read n = ${n}, x = ${x}, the prices h and the page counts s.`, { pre: true });
+  snap(17, "memo starts at −1 everywhere: no state has been solved yet.");
+  const rec = (i: number, j: number): number => {
+    calls += 1;
+    stack.push([i, j]);
+    if (i === 0) {
+      snap(5, `Call ${b(0, j)}: no books left, return 0. Base cases never touch the memo.`);
+      stack.pop();
+      return 0;
+    }
+    if (memo[i][j] !== -1) {
+      hits += 1;
+      snap(7, `Call ${b(i, j)}: memo[${i}][${j}] = ${memo[i][j]}, solved before. Cache hit: return it, no recursion.`, { hit: true });
+      stack.pop();
+      return memo[i][j];
+    }
+    const { w: h, v: sv } = items[i - 1];
+    snap(8, `Call ${b(i, j)}: memo[${i}][${j}] = −1, not solved yet. First skip book ${i}: call ${b(i - 1, j)}.`);
+    const a = rec(i - 1, j);
+    memo[i][j] = a;
+    if (h > j) {
+      snap(9, `${b(i - 1, j)} returned ${a}, so m = ${a}. Book ${i} costs ${h} > ${j}: it can't be bought.`);
+    } else {
+      snap(9, `${b(i - 1, j)} returned ${a}, so m = ${a}. Book ${i} costs ${h} ≤ ${j}: try buying it with ${b(i - 1, j - h)}.`);
+      const c = rec(i - 1, j - h) + sv;
+      memo[i][j] = Math.max(a, c);
+      snap(10, `Buying gives ${c - sv} + ${sv} = ${c} pages. m = max(${a}, ${c}) = ${memo[i][j]}.`);
+    }
+    snap(11, `Return memo[${i}][${j}] = ${memo[i][j]}. This state will never be expanded again.`);
+    stack.pop();
+    return memo[i][j];
+  };
+  snap(18, `main calls ${b(n, x)}.`);
+  const out = rec(n, x);
+  const used = memo.flat().filter((v) => v !== -1).length;
+  snap(18, `Print ${out}. ${calls} calls, ${hits} cache hit${hits === 1 ? "" : "s"}, and only ${used} of the ${n * (x + 1)} memo cells were ever needed.`, { final: true, out });
+  return steps;
+}
+
+function BookShopMemoSlide() {
+  const items = CSES_BOOKS;
+  const x = 10;
+  const n = items.length;
+  const steps = useMemo(() => simulateBookMemo(items, x), []);
+  const st = useStepper(steps.length, "bookmemo");
+  const s = steps[st.i];
+  const top = s.stack.length ? s.stack[s.stack.length - 1] : null;
+  const onStack = (r: number, c: number) => s.stack.some(([a, b]) => a === r && b === c);
+  const rows = s.memo.map((row) => row.map((v) => (v === -1 ? "" : String(v))));
+  const cls = (r: number, c: number) => {
+    if (r === 0) return "dim";
+    if (s.final) return r === n && c === x ? "good" : s.memo[r][c] === -1 ? "empty" : "filled";
+    if (top && top[0] === r && top[1] === c) return s.hit ? "good" : "cur";
+    if (onStack(r, c)) return "read";
+    return s.memo[r][c] === -1 ? "empty" : "filled";
+  };
+  const frames = s.stack.map(([a, b]) => `best(${a},${b})`);
+  const stackText = frames.length > 4 ? `… › ${frames.slice(-4).join(" › ")}` : frames.join(" › ");
+  return (
+    <Slide title="Book Shop, top-down" lede="Same recurrence, written as a recursive function with a memo. Only the states the answer needs are computed.">
+      <div className="flex flex-col h-full gap-4">
+        <div className="grid flex-1 min-h-0" style={{ gridTemplateColumns: "590px 1fr", gap: 24 }}>
+          <CodeBlock title="book_shop.cpp" lines={BOOK_MEMO_CODE} active={s.line} ctx={s.line >= 5 && s.line <= 11 ? [4] : []} size={12} />
+          <div className="flex flex-col gap-3 min-h-0">
+            <div className="panel p-4">
+              <div className="flex items-baseline justify-between">
+                <span style={{ fontWeight: 700, fontSize: 17 }}>Book Shop</span>
+                <a className="link flex items-center gap-1" href="https://cses.fi/problemset/task/1158" target="_blank" rel="noreferrer" style={{ fontSize: 14 }}>
+                  CSES 1158 <ExternalLink size={13} />
+                </a>
+              </div>
+              <p className="muted mt-1" style={{ fontSize: 14.5, lineHeight: 1.45 }}>
+                Book i costs hᵢ and has sᵢ pages. With budget x, buy each book at most once and maximize the pages: a 0/1 knapsack where weight = price and value = pages.
+              </p>
+            </div>
+            <div className="panel p-4 flex flex-col gap-3">
+              <GridSVG
+                rows={rows}
+                cls={cls}
+                rowLabels={["0 · base", ...items.map((it, k) => `${k + 1} · h${it.w} s${it.v}`)]}
+                rowCls={(r) => (top && top[0] === r ? "on" : "")}
+                cw={38}
+                ch={24}
+                rgap={8}
+                lw={78}
+              />
+              <div className="mono muted flex justify-between" style={{ fontSize: 13, minHeight: 20 }}>
+                <span>{stackText ? `stack: ${stackText}` : "stack: main()"}</span>
+                <span>calls {s.calls} · hits {s.hits}</span>
+              </div>
+            </div>
+            <Note>
+              {s.final
+                ? `${s.note} At the real limits that is up to 10⁸ states: about 400 MB of memo and 10⁸ calls, risky on CSES. 5.5 shows the loop that fits.`
+                : s.note}
+            </Note>
+          </div>
+        </div>
+        <StepControls st={st} />
+      </div>
+    </Slide>
+  );
+}
+
+/* ============================================================================
+   5.5 One row: why the capacity loop runs backwards
+   ========================================================================== */
+const ONE_ROW_PRESETS = [
+  { value: "a", label: "one item, w2 v3, x = 6", items: [{ w: 2, v: 3 }], x: 6 },
+  { value: "b", label: "{w1 v15, w3 v20, w4 v30}, x = 4", items: [{ w: 1, v: 15 }, { w: 3, v: 20 }, { w: 4, v: 30 }], x: 4 },
+  { value: "c", label: "{w2 v3, w3 v4}, x = 6", items: [{ w: 2, v: 3 }, { w: 3, v: 4 }], x: 6 },
+];
+const oneRowCode = (dir: string): string[] => [
+  "vector<int> dp(x + 1, 0);              // one row for all items",
+  "for (int i = 1; i <= n; i++)",
+  dir === "back"
+    ? "    for (int j = x; j >= w[i]; j--)     // right to left"
+    : "    for (int j = w[i]; j <= x; j++)     // left to right",
+  "        dp[j] = max(dp[j], dp[j - w[i]] + v[i]);",
+  "",
+  "cout << dp[x] << '\\n';",
+];
+
+function buildKnap1DSteps(items: KnapItem[], x: number, dir: string): Knap1DStep[] {
+  const dp = Array(x + 1).fill(0) as number[];
+  const steps: Knap1DStep[] = [];
+  const snap = (line: number, note: string, extra?: Partial<Knap1DStep>) => steps.push({ line, note, dp: dp.slice(), ...(extra || {}) });
+  snap(-1, "One array, overwritten item by item. Before item i, dp[j] holds row i − 1 of the 2D table. Press Play or ↓.");
+  snap(0, "dp starts at 0 everywhere: that is row 0, no items yet.");
+  items.forEach(({ w, v }, k) => {
+    const i = k + 1;
+    const touched: number[] = [];
+    const changed = new Set<number>();
+    snap(1, `Item ${i}: weight ${w}, value ${v}. Faint cells still hold row ${i - 1}.`, { i, touched: [] });
+    const js: number[] = [];
+    if (dir === "back") for (let j = x; j >= w; j--) js.push(j);
+    else for (let j = w; j <= x; j++) js.push(j);
+    js.forEach((j) => {
+      const r = j - w;
+      const reused = changed.has(r);
+      const old = dp[j];
+      const cand = dp[r] + v;
+      const improved = cand > old;
+      if (improved) { dp[j] = cand; changed.add(j); }
+      touched.push(j);
+      const note = reused
+        ? `j = ${j}: dp[${r}] = ${dp[r]} was already updated for item ${i}, so it includes item ${i}. max(${old}, ${cand}) uses item ${i} a second time.`
+        : `j = ${j}: dp[${j}] = max(${old}, dp[${r}] + ${v}) = max(${old}, ${cand}) = ${dp[j]}. dp[${r}] still holds row ${i - 1}.`;
+      snap(3, note, { i, j, read: r, reused, improved, touched: touched.slice(), ctx: [1, 2] });
+    });
+  });
+  const correct = knapTable(items, x)[items.length][x];
+  const out = dp[x];
+  snap(5, out === correct
+    ? `dp[${x}] = ${out}, the correct answer. Right to left, every read hits a cell this item hasn't touched yet.`
+    : `Prints ${out}, but the answer is ${correct}. Left to right, an item's value got added more than once.`,
+  { final: true, out });
+  return steps;
+}
+
+function KnapOneRowSlide() {
+  const [pk, setPk] = useState("a");
+  const [dir, setDir] = useState("back");
+  const p = ONE_ROW_PRESETS.find((q) => q.value === pk)!;
+  const steps = useMemo(() => buildKnap1DSteps(p.items, p.x, dir), [pk, dir]);
+  const st = useStepper(steps.length, `${pk}|${dir}`);
+  const s = steps[st.i];
+  const correct = useMemo(() => knapTable(p.items, p.x)[p.items.length][p.x], [pk]);
+  const ok = s.out === correct;
+  const cls = (k: number) => {
+    if (s.final) return k === p.x ? (ok ? "good" : "bad") : "filled";
+    if (k === s.j) return "cur";
+    if (k === s.read) return s.reused ? "bad" : "read";
+    if (s.touched) return s.touched.includes(k) ? "filled" : "empty";
+    return "filled";
+  };
+  const arcs: ArrayArc[] = s.read !== undefined && s.j !== undefined
+    ? [{ from: s.read, to: s.j, kind: s.reused ? "bad" : s.improved ? "good" : "acc", label: `+${p.items[s.i! - 1].v}` }]
+    : [];
+  return (
+    <Slide title="One row: why j goes backwards" lede="Row i only reads row i − 1, so one array is enough. The loop direction decides whether an item can be reused.">
+      <div className="flex flex-col h-full gap-4">
+        <div className="flex items-center gap-4 flex-wrap">
+          <div className="flex items-center gap-2"><span className="muted" style={{ fontSize: 14 }}>Items</span><Seg options={ONE_ROW_PRESETS.map((q) => ({ value: q.value, label: q.label }))} value={pk} onChange={setPk} label="Items" /></div>
+          <div className="flex items-center gap-2"><span className="muted" style={{ fontSize: 14 }}>Inner loop</span><Seg options={[{ value: "back", label: "j = x down to wᵢ" }, { value: "fwd", label: "j = wᵢ up to x" }]} value={dir} onChange={setDir} label="Loop direction" /></div>
+        </div>
+        <div className="grid flex-1 min-h-0" style={{ gridTemplateColumns: "590px 1fr", gap: 24 }}>
+          <div className="flex flex-col gap-3">
+            <CodeBlock title="knapsack_1d.cpp" lines={oneRowCode(dir)} active={s.line} ctx={s.ctx || []} bad={dir === "fwd" ? [2] : []} size={13.5} />
+            <Note>{s.note}</Note>
+            <p className="muted" style={{ fontSize: 14.5, lineHeight: 1.5 }}>
+              Left to right is the unbounded knapsack: each item can be taken again and again. That is exactly the coin change loop from 4.3, where reusing a coin was the point.
+            </p>
+          </div>
+          <div className="flex flex-col gap-3">
+            <div className="panel p-4 flex flex-col gap-3">
+              <div className="flex items-center gap-2">
+                <span className="muted" style={{ fontSize: 14, width: 48 }}>items</span>
+                {p.items.map((it, k) => (
+                  <span key={k} className={`chip mono ${s.i === k + 1 ? "cur" : ""}`}>{`w${it.w} v${it.v}`}</span>
+                ))}
+                <span className="mono ml-auto" style={{ fontSize: 15 }}>j = {s.j === undefined ? "–" : s.j}</span>
+              </div>
+              <ArraySVG values={s.dp.map(String)} cls={cls} arcs={arcs} cw={46} ch={42} top={58} />
+              <div className="muted" style={{ fontSize: 13 }}>Faint: still row i − 1. Solid: already row i. Red: a read of a cell this item already changed.</div>
+            </div>
+            <div className="panel p-4 flex flex-col gap-3">
+              <div className="grid items-end" style={{ gridTemplateColumns: "1fr 1fr 1.2fr", gap: 16 }}>
+                <Stat label="Correct answer" value={correct} />
+                <Stat label="Program prints" value={s.final ? s.out! : "–"} tone={s.final && !ok ? "bad" : ""} />
+                {s.final ? <span className={`verdict ${ok ? "good" : "bad"}`} style={{ justifySelf: "start" }}>{ok ? "Accepted" : "Wrong Answer"}</span> : <span />}
+              </div>
+              <p className="muted" style={{ fontSize: 14, lineHeight: 1.5 }}>
+                Why bother: for n = 1000 and x = 10⁵, a 2D int table has 10⁸ entries, about 400 MB. One row is 400 KB.
+              </p>
+            </div>
+          </div>
+        </div>
+        <StepControls st={st} />
+      </div>
+    </Slide>
+  );
+}
+
+/* ============================================================================
+   6.1 The DP checklist
    ========================================================================== */
 const CHECK_STEPS = [
   { q: "Define the state", d: "What does dp[i] mean? Say it in one sentence." },
@@ -2344,6 +3022,11 @@ const CHECK_EXAMPLES: Record<string, { label: string; rows: string[]; cost: stri
     label: "Dice Combinations",
     rows: ["dp[i] = number of ways to roll dice summing to i", "dp[0] = 1: rolling nothing makes 0", "dp[i] = Σ dp[i − k] for k = 1 … 6, mod 10⁹ + 7", "Bottom-up, i = 1 … n"],
     cost: "n states × 6 per transition = O(n)",
+  },
+  knap: {
+    label: "0/1 knapsack",
+    rows: ["dp[i][j] = best value from items 1..i with weight ≤ j", "dp[0][j] = 0: no items, no value", "dp[i][j] = max(dp[i − 1][j], dp[i − 1][j − wᵢ] + vᵢ)", "Bottom-up by item; one row, j from x down to wᵢ"],
+    cost: "n items × (x + 1) capacities = O(n · x)",
   },
 };
 
@@ -2383,7 +3066,7 @@ function ChecklistSlide() {
 }
 
 /* ============================================================================
-   5.2 Practice and next steps
+   6.2 Practice and next steps
    ========================================================================== */
 const CSES_LIST = [
   { id: 1633, name: "Dice Combinations", why: "Count ways: add over the last move instead of taking a min." },
@@ -2392,7 +3075,7 @@ const CSES_LIST = [
   { id: 1636, name: "Coin Combinations II", why: "Count unordered ways. Swap the loops and explain why that works." },
   { id: 1637, name: "Removing Digits", why: "Transitions come from the digits of i." },
   { id: 1638, name: "Grid Paths", why: "Your first 2D state: dp[r][c]." },
-  { id: 1158, name: "Book Shop", why: "0/1 knapsack, a preview of next lecture." },
+  { id: 1158, name: "Book Shop", why: "Today's 0/1 knapsack. Submit the one-row version from 5.5." },
 ];
 const LEETCODE_LIST = [
   { id: 509, name: "Fibonacci Number", slug: "fibonacci-number" },
@@ -2439,7 +3122,7 @@ function PracticeSlide() {
             </a>
           </div>
           <div className="note">
-            Before next class: solve 1633, 1634 and 1636. Next lecture moves to 2D states, grids and knapsack.
+            Before next class: solve 1633, 1634 and 1636. Next lecture moves to 2D states, grids and knapsack variants.
           </div>
         </div>
       </div>
@@ -2471,8 +3154,13 @@ const SLIDES: Array<{ s: number; code: string; C: React.ComponentType<AnySlidePr
   { s: 4, code: "4.2", C: RecurrenceSlide },
   { s: 4, code: "4.3", C: CoinTabSlide },
   { s: 4, code: "4.4", C: UnreachableSlide },
-  { s: 5, code: "5.1", C: ChecklistSlide },
-  { s: 5, code: "5.2", C: PracticeSlide },
+  { s: 5, code: "5.1", C: KnapProblemSlide },
+  { s: 5, code: "5.2", C: KnapRecursionSlide },
+  { s: 5, code: "5.3", C: KnapRecurrenceSlide },
+  { s: 5, code: "5.4", C: BookShopMemoSlide },
+  { s: 5, code: "5.5", C: KnapOneRowSlide },
+  { s: 6, code: "6.1", C: ChecklistSlide },
+  { s: 6, code: "6.2", C: PracticeSlide },
 ];
 
 /* ============================================================================

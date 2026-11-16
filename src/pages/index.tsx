@@ -95,16 +95,16 @@ const CLASSES: CourseClass[] = [
     date: '2026-09-22',
     title: 'Dynamic programming: recursion to tabulation',
     description:
-      'Overlapping subproblems, memoization, bottom-up tables and the coin change problem.',
+      'Overlapping subproblems, memoization, bottom-up tables, coin change and the 0/1 knapsack.',
     topics: ['Dynamic programming'],
-    slides: 20,
-    minutes: 100,
+    slides: 25,
+    minutes: 125,
     motif: 'dp',
     href: '/slides/07-dynamic-programming',
   },
 ];
 
-const NEXT_CLASS = { id: 8, date: '2026-09-29', title: '2D DP: grids and knapsack' };
+const NEXT_CLASS = { id: 8, date: '2026-09-29', title: '2D DP: grids and knapsack variants' };
 
 /* -------------------------------------------------------------------------- */
 /*  Helpers                                                                   */
