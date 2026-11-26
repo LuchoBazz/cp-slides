@@ -1377,7 +1377,7 @@ const CACHE_TABS: Record<string, CacheTab> = {
       "fill(memo, memo + MAXN, -1);         // any value works",
       "",
       "vector<int> best(n + 1);",
-      "fill(best.begin(), best.end(), 1e9); // memset can't make 1e9",
+      "fill(best.begin(), best.end(), -1);",
     ],
     active: 1,
     text: "memset writes bytes, fill writes elements. Use fill for values like 1e9 that are not one repeated byte.",
