@@ -2887,25 +2887,19 @@ function KnapRecurrenceSlide() {
    5.4 Book Shop, top-down: recursion plus a memo, line-synced
    ========================================================================== */
 const BOOK_MEMO_CODE = [
-  "#include <bits/stdc++.h>",
-  "using namespace std;",
-  "int n, x;  vector<int> h, s;              // price, pages",
-  "vector<vector<int>> memo;                 // -1 = not computed",
-  "int best(int i, int j) {                  // books 1..i, budget j",
+  "int n, x;",
+  "vector<int> w, v;                         // price (weight), pages (value)",
+  "vector<vector<int>> dp;                   // -1 = not computed",
+  "",
+  "// go(i, cap): max pages, books 1..i, budget cap",
+  "int go(int i, int cap) {",
   "    if (i == 0) return 0;                 // no books left",
-  "    int &m = memo[i][j];",
-  "    if (m != -1) return m;                // solved before",
-  "    m = best(i - 1, j);                   // skip book i",
-  "    if (h[i] <= j)                        // buy it, if affordable",
-  "        m = max(m, best(i - 1, j - h[i]) + s[i]);",
-  "    return m;",
-  "}",
-  "int main() {",
-  "    cin >> n >> x;  h.resize(n + 1);  s.resize(n + 1);",
-  "    for (int i = 1; i <= n; i++) cin >> h[i];",
-  "    for (int i = 1; i <= n; i++) cin >> s[i];",
-  "    memo.assign(n + 1, vector<int>(x + 1, -1));",
-  "    cout << best(n, x) << '\\n';",
+  "    int &best = dp[i][cap];",
+  "    if (best != -1) return best;          // solved before",
+  "    best = go(i - 1, cap);                // skip book i",
+  "    if (w[i] <= cap)                      // buy it, if affordable",
+  "        best = max(best, go(i - 1, cap - w[i]) + v[i]);",
+  "    return best;",
   "}",
 ];
 
@@ -2916,46 +2910,46 @@ function simulateBookMemo(items: KnapItem[], x: number): MemoStep[] {
   const steps: MemoStep[] = [];
   let calls = 0;
   let hits = 0;
-  const b = (i: number, j: number) => `best(${i}, ${j})`;
+  const b = (i: number, j: number) => `go(${i}, ${j})`;
   const snap = (line: number, note: string, extra?: Partial<MemoStep>) =>
     steps.push({ line, note, memo: memo.map((row) => row.slice()), stack: stack.map((f) => [f[0], f[1]] as [number, number]), calls, hits, ...(extra || {}) });
-  snap(-1, `The CSES sample: ${n} books, budget x = ${x}. Press Play or ↓ to run the program.`, { pre: true });
-  snap(14, `Read n = ${n}, x = ${x}, the prices h and the page counts s.`, { pre: true });
-  snap(17, "memo starts at −1 everywhere: no state has been solved yet.");
+  snap(-1, `The CSES sample: ${n} books, budget x = ${x}. Press Play or ↓ to run go(${n}, ${x}).`, { pre: true });
+  snap(-1, `Read n = ${n}, x = ${x}, the prices h and the page counts s.`, { pre: true });
+  snap(2, "dp starts at −1 everywhere: no state has been solved yet.");
   const rec = (i: number, j: number): number => {
     calls += 1;
     stack.push([i, j]);
     if (i === 0) {
-      snap(5, `Call ${b(0, j)}: no books left, return 0. Base cases never touch the memo.`);
+      snap(6, `Call ${b(0, j)}: no books left, return 0. Base cases never touch dp.`);
       stack.pop();
       return 0;
     }
     if (memo[i][j] !== -1) {
       hits += 1;
-      snap(7, `Call ${b(i, j)}: memo[${i}][${j}] = ${memo[i][j]}, solved before. Cache hit: return it, no recursion.`, { hit: true });
+      snap(8, `Call ${b(i, j)}: dp[${i}][${j}] = ${memo[i][j]}, solved before. Cache hit: return it, no recursion.`, { hit: true });
       stack.pop();
       return memo[i][j];
     }
     const { w: h, v: sv } = items[i - 1];
-    snap(8, `Call ${b(i, j)}: memo[${i}][${j}] = −1, not solved yet. First skip book ${i}: call ${b(i - 1, j)}.`);
+    snap(9, `Call ${b(i, j)}: dp[${i}][${j}] = −1, not solved yet. First skip book ${i}: call ${b(i - 1, j)}.`);
     const a = rec(i - 1, j);
     memo[i][j] = a;
     if (h > j) {
-      snap(9, `${b(i - 1, j)} returned ${a}, so m = ${a}. Book ${i} costs ${h} > ${j}: it can't be bought.`);
+      snap(10, `${b(i - 1, j)} returned ${a}, so best = ${a}. Book ${i} costs ${h} > ${j}: it can't be bought.`);
     } else {
-      snap(9, `${b(i - 1, j)} returned ${a}, so m = ${a}. Book ${i} costs ${h} ≤ ${j}: try buying it with ${b(i - 1, j - h)}.`);
+      snap(10, `${b(i - 1, j)} returned ${a}, so best = ${a}. Book ${i} costs ${h} ≤ ${j}: try buying it with ${b(i - 1, j - h)}.`);
       const c = rec(i - 1, j - h) + sv;
       memo[i][j] = Math.max(a, c);
-      snap(10, `Buying gives ${c - sv} + ${sv} = ${c} pages. m = max(${a}, ${c}) = ${memo[i][j]}.`);
+      snap(11, `Buying gives ${c - sv} + ${sv} = ${c} pages. best = max(${a}, ${c}) = ${memo[i][j]}.`);
     }
-    snap(11, `Return memo[${i}][${j}] = ${memo[i][j]}. This state will never be expanded again.`);
+    snap(12, `Return dp[${i}][${j}] = ${memo[i][j]}. This state will never be expanded again.`);
     stack.pop();
     return memo[i][j];
   };
-  snap(18, `main calls ${b(n, x)}.`);
+  snap(-1, `Start with ${b(n, x)}.`);
   const out = rec(n, x);
   const used = memo.flat().filter((v) => v !== -1).length;
-  snap(18, `Print ${out}. ${calls} calls, ${hits} cache hit${hits === 1 ? "" : "s"}, and only ${used} of the ${n * (x + 1)} memo cells were ever needed.`, { final: true, out });
+  snap(-1, `Print ${out}. ${calls} calls, ${hits} cache hit${hits === 1 ? "" : "s"}, and only ${used} of the ${n * (x + 1)} dp cells were ever needed.`, { final: true, out });
   return steps;
 }
 
@@ -2976,13 +2970,13 @@ function BookShopMemoSlide() {
     if (onStack(r, c)) return "read";
     return s.memo[r][c] === -1 ? "empty" : "filled";
   };
-  const frames = s.stack.map(([a, b]) => `best(${a},${b})`);
+  const frames = s.stack.map(([a, b]) => `go(${a},${b})`);
   const stackText = frames.length > 4 ? `… › ${frames.slice(-4).join(" › ")}` : frames.join(" › ");
   return (
     <Slide title="Book Shop, top-down" lede="Same recurrence, written as a recursive function with a memo. Only the states the answer needs are computed.">
       <div className="flex flex-col h-full gap-4">
         <div className="grid flex-1 min-h-0" style={{ gridTemplateColumns: "590px 1fr", gap: 24 }}>
-          <CodeBlock title="book_shop.cpp" lines={BOOK_MEMO_CODE} active={s.line} ctx={s.line >= 5 && s.line <= 11 ? [4] : []} size={12} />
+          <CodeBlock title="book_shop.cpp" lines={BOOK_MEMO_CODE} active={s.line} ctx={s.line >= 6 && s.line <= 12 ? [5] : []} size={13} />
           <div className="flex flex-col gap-3 min-h-0">
             <div className="panel p-4">
               <div className="flex items-baseline justify-between">
