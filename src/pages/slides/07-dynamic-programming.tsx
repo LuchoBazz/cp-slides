@@ -2202,13 +2202,13 @@ function CoinRecSlide() {
     <Slide title="Coin change: top-down with memoization" lede="Try every coin as the last coin. Save each answer in dp before returning, so no sum is solved twice.">
       <div className="flex flex-col h-full gap-4">
         <div className="grid flex-1 min-h-0" style={{ gridTemplateColumns: "520px 1fr", gap: 24 }}>
-          <div className="flex flex-col gap-3">
-            <CodeBlock title="minimizing_coins_memo.cpp" lines={COIN_REC} active={s.line} size={14} />
+          <div className="flex flex-col gap-3 min-h-0">
+            <CodeBlock title="minimizing_coins_memo.cpp" lines={COIN_REC} active={s.line} size={12.5} />
             <Note>{s.note}</Note>
-            <div className="panel p-4 grid" style={{ gridTemplateColumns: "1fr 1fr 1fr", gap: 12 }}>
-              <Stat label="Calls so far" value={s.calls} />
-              <Stat label="Cache hits" value={s.hits} tone="good" />
-              <Stat label="Stack depth" value={path.length} />
+            <div className="panel p-3 grid" style={{ gridTemplateColumns: "1fr 1fr 1fr", gap: 12 }}>
+              <Stat label="Calls so far" value={s.calls} size={22} />
+              <Stat label="Cache hits" value={s.hits} tone="good" size={22} />
+              <Stat label="Stack depth" value={path.length} size={22} />
             </div>
           </div>
           <div className="panel p-4 flex flex-col">
