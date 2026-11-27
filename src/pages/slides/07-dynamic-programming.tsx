@@ -2104,7 +2104,141 @@ function RecurrenceSlide() {
 }
 
 /* ============================================================================
-   4.3 Coin change tabulation, line-synced
+   4.3 Coin change: the recursive solution (top-down with memoization)
+   ========================================================================== */
+const COIN_REC = [
+  "int go(int x) {",
+  "    if (x == 0) return 0;            // base case",
+  "    if (dp[x] != -1) return dp[x];   // already computed",
+  "",
+  "    int best = INF;",
+  "    for (int coin : c)",
+  "        if (coin <= x)             // can be the last coin",
+  "            best = min(best, go(x - coin) + 1);",
+  "",
+  "    return dp[x] = best;           // save before returning",
+  "}",
+];
+const COIN_REC_PRESETS = [
+  { value: "a", label: "{1, 3, 4}, x = 6", coins: [1, 3, 4], x: 6 },
+  { value: "b", label: "{1, 5, 7}, x = 8", coins: [1, 5, 7], x: 8 },
+  { value: "c", label: "{2, 3}, x = 7", coins: [2, 3], x: 7 },
+];
+
+function simulateCoinRec(coins: number[], x: number): KnapTreeSim & { hits: number[] } {
+  const nodes: TreeNode[] = [];
+  const js: number[] = [];
+  const steps: (KnapTreeStep & { hits: number })[] = [];
+  const status: Record<number, string> = {};
+  const vals: Record<number, number> = {};
+  const memo: Record<number, number> = {};
+  let calls = 0;
+  let hits = 0;
+  const g = (s: number) => `go(${s})`;
+  const show = (v: number) => (v === Infinity ? "INF" : String(v));
+  const snap = (line: number, active: number | null, note: string, extra?: Partial<KnapTreeStep>) =>
+    steps.push({ line, active, note, status: { ...status }, vals: { ...vals }, visible: nodes.length, calls, hits, ...(extra || {}) });
+  snap(-1, null, `coins = {${coins.join(", ")}}, x = ${x}. dp starts filled with −1, meaning "not computed". Press Play or ↓ to evaluate ${g(x)}.`);
+  const call = (s: number, parent: number | null, depth: number): number => {
+    const id = nodes.length;
+    nodes.push({ id, n: s, parent, depth, children: [] });
+    js.push(s);
+    if (parent !== null) nodes[parent].children.push(id);
+    calls += 1;
+    status[id] = "active";
+    if (s === 0) {
+      vals[id] = 0;
+      snap(1, id, "Call go(0): zero coins make the sum 0. Base case, return 0.");
+      status[id] = "base";
+      return 0;
+    }
+    if (memo[s] !== undefined) {
+      hits += 1;
+      vals[id] = memo[s];
+      snap(2, id, `dp[${s}] = ${show(memo[s])} is already computed. Cache hit: return it without recursing.`);
+      status[id] = "hit";
+      return memo[s];
+    }
+    snap(2, id, `dp[${s}] = −1: not computed yet, so ${g(s)} has to do the work.`);
+    snap(5, id, `Try every coin as the last coin.`);
+    let best = Infinity;
+    coins.forEach((c) => {
+      if (c > s) {
+        snap(6, id, `coin ${c} is larger than ${s}, so it can't be the last coin. Skip it.`);
+        return;
+      }
+      snap(7, id, `coin ${c} fits. The rest is ${g(s - c)}, so call it and wait.`);
+      status[id] = "waiting";
+      const r = call(s - c, id, depth + 1);
+      status[id] = "active";
+      const cand = r + 1;
+      const old = best;
+      best = Math.min(best, cand);
+      snap(7, id, r === Infinity
+        ? `${g(s - c)} is INF: this coin leads nowhere. best stays ${show(old)}.`
+        : `${g(s - c)} + 1 = ${cand}. best = min(${show(old)}, ${cand}) = ${best}.`);
+    });
+    memo[s] = best;
+    if (best !== Infinity) vals[id] = best;
+    snap(9, id, best === Infinity ? `No coin worked. Save dp[${s}] = INF and return it.` : `Save dp[${s}] = ${best}, then return it.`);
+    status[id] = "done";
+    return best;
+  };
+  const res = call(x, null, 0);
+  const ans = res === Infinity ? "INF, so print −1" : String(res);
+  snap(-1, null, `${g(x)} = ${ans}. It took ${calls} calls, and ${hits} of them were cache hits. Each sum is solved only once.`, { final: true });
+  return { nodes, js, steps, result: res, hits: [] };
+}
+
+function CoinRecSlide() {
+  const [pk, setPk] = useState("a");
+  const p = COIN_REC_PRESETS.find((q) => q.value === pk)!;
+  const sim = useMemo(() => simulateCoinRec(p.coins, p.x), [pk]);
+  const layout = useMemo(() => layoutTree(sim.nodes), [sim]);
+  const st = useStepper(sim.steps.length, `crec${pk}`);
+  const s = sim.steps[st.i] as KnapTreeStep & { hits: number };
+  const path = stackPath(sim.nodes, s.active);
+  return (
+    <Slide title="Coin change: top-down with memoization" lede="Try every coin as the last coin. Save each answer in dp before returning, so no sum is solved twice.">
+      <div className="flex flex-col h-full gap-4">
+        <div className="grid flex-1 min-h-0" style={{ gridTemplateColumns: "520px 1fr", gap: 24 }}>
+          <div className="flex flex-col gap-3">
+            <CodeBlock title="minimizing_coins_memo.cpp" lines={COIN_REC} active={s.line} size={14} />
+            <Note>{s.note}</Note>
+            <div className="panel p-4 grid" style={{ gridTemplateColumns: "1fr 1fr 1fr", gap: 12 }}>
+              <Stat label="Calls so far" value={s.calls} />
+              <Stat label="Cache hits" value={s.hits} tone="good" />
+              <Stat label="Stack depth" value={path.length} />
+            </div>
+          </div>
+          <div className="panel p-4 flex flex-col">
+            <div className="flex items-center justify-between">
+              <span style={{ fontWeight: 700, fontSize: 17 }}>Recursion tree of go({p.x})</span>
+              <Seg options={COIN_REC_PRESETS.map((q) => ({ value: q.value, label: q.label }))} value={pk} onChange={setPk} label="Example" />
+            </div>
+            <div className="flex-1 min-h-0 flex items-center">
+              <TreeSVG
+                nodes={sim.nodes}
+                layout={layout}
+                stateOf={(id) => treeStepState(s, id)}
+                height={330}
+                dx={52}
+                dy={56}
+                nw={52}
+                label={(nd) => `go(${nd.n})`}
+              />
+            </div>
+            <Legend items={[["active", "executing now"], ["waiting", "on the stack"], ["done", "returned"], ["hit", "cache hit"]]} />
+          </div>
+        </div>
+        <StepControls st={st} />
+      </div>
+    </Slide>
+  );
+}
+
+/* ============================================================================
+   4.4 Coin change tabulation, line-synced
    ========================================================================== */
 const COIN_CODE = [
   "#include <bits/stdc++.h>",
@@ -2248,7 +2382,7 @@ function CoinTabSlide() {
 }
 
 /* ============================================================================
-   4.4 Unreachable sums and choosing INF
+   4.5 Unreachable sums and choosing INF
    ========================================================================== */
 const INF_MODES = [
   { value: "1e9", label: "INF = 1e9" },
@@ -2977,7 +3111,7 @@ function KnapOneRowSlide() {
             <CodeBlock title="knapsack_1d.cpp" lines={oneRowCode(dir)} active={s.line} ctx={s.ctx || []} bad={dir === "fwd" ? [2] : []} size={13.5} />
             <Note>{s.note}</Note>
             <p className="muted" style={{ fontSize: 14.5, lineHeight: 1.5 }}>
-              Left to right is the unbounded knapsack: each item can be taken again and again. That is exactly the coin change loop from 4.3, where reusing a coin was the point.
+              Left to right is the unbounded knapsack: each item can be taken again and again. That is exactly the coin change loop from 4.4, where reusing a coin was the point.
             </p>
           </div>
           <div className="flex flex-col gap-3">
@@ -3082,7 +3216,7 @@ function ChecklistSlide() {
    ========================================================================== */
 const CSES_LIST = [
   { id: 1633, name: "Dice Combinations", why: "Count ways: add over the last move instead of taking a min." },
-  { id: 1634, name: "Minimizing Coins", why: "Today's problem. Submit the code from 4.3." },
+  { id: 1634, name: "Minimizing Coins", why: "Today's problem. Submit the code from 4.4." },
   { id: 1635, name: "Coin Combinations I", why: "Count ordered ways. Same loops, sum instead of min." },
   { id: 1636, name: "Coin Combinations II", why: "Count unordered ways. Swap the loops and explain why that works." },
   { id: 1637, name: "Removing Digits", why: "Transitions come from the digits of i." },
@@ -3165,8 +3299,9 @@ const SLIDES: Array<{ s: number; code: string; C: React.ComponentType<AnySlidePr
   { s: 3, code: "3.4", C: CompareSlide },
   { s: 4, code: "4.1", C: CoinProblemSlide },
   { s: 4, code: "4.2", C: RecurrenceSlide },
-  { s: 4, code: "4.3", C: CoinTabSlide, anim: true },
-  { s: 4, code: "4.4", C: UnreachableSlide },
+  { s: 4, code: "4.3", C: CoinRecSlide, anim: true },
+  { s: 4, code: "4.4", C: CoinTabSlide, anim: true },
+  { s: 4, code: "4.5", C: UnreachableSlide },
   { s: 5, code: "5.1", C: KnapProblemSlide },
   { s: 5, code: "5.2", C: KnapRecursionSlide, anim: true },
   { s: 5, code: "5.3", C: KnapRecurrenceSlide },
