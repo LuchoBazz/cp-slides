@@ -2680,12 +2680,12 @@ function KnapProblemSlide() {
    ========================================================================== */
 const KNAP_ITEMS: KnapItem[] = [{ w: 3, v: 4 }, { w: 4, v: 5 }, { w: 5, v: 7 }];
 const KNAP_REC = [
-  "// f(i, j): best value, items 1..i, capacity j",
-  "int f(int i, int j) {",
-  "    if (i == 0) return 0;            // no items left",
-  "    int best = f(i - 1, j);          // skip item i",
-  "    if (w[i] <= j)                   // fits? take it",
-  "        best = max(best, f(i - 1, j - w[i]) + v[i]);",
+  "// go(i, cap): best value, items 1..i, capacity cap",
+  "int go(int i, int cap) {",
+  "    if (i == 0) return 0;                // no items left",
+  "    int best = go(i - 1, cap);           // skip item i",
+  "    if (w[i] <= cap)                     // fits? take it",
+  "        best = max(best, go(i - 1, cap - w[i]) + v[i]);",
   "    return best;",
   "}",
 ];
@@ -2701,7 +2701,7 @@ function simulateKnapRec(items: KnapItem[], x: number): KnapTreeSim {
   const status: Record<number, string> = {};
   const vals: Record<number, number> = {};
   let calls = 0;
-  const f = (i: number, j: number) => `f(${i}, ${j})`;
+  const f = (i: number, j: number) => `go(${i}, ${j})`;
   const snap = (line: number, active: number | null, note: string, extra?: Partial<KnapTreeStep>) =>
     steps.push({ line, active, note, status: { ...status }, vals: { ...vals }, visible: nodes.length, calls, ...(extra || {}) });
   snap(-1, null, `Items (w, v): ${items.map((it) => `(${it.w}, ${it.v})`).join(" ")}, capacity ${x}. Press Play or ↓ to evaluate ${f(items.length, x)}.`);
@@ -2778,7 +2778,7 @@ function KnapRecursionSlide() {
           </div>
           <div className="panel p-4 flex flex-col">
             <div className="flex items-center justify-between">
-              <span style={{ fontWeight: 700, fontSize: 17 }}>Recursion tree of f({p.items.length}, {p.x})</span>
+              <span style={{ fontWeight: 700, fontSize: 17 }}>Recursion tree of go({p.items.length}, {p.x})</span>
               <Seg options={KNAP_REC_PRESETS.map((q) => ({ value: q.value, label: q.label }))} value={pk} onChange={setPk} label="Items (w, v)" />
             </div>
             <div className="flex-1 min-h-0 flex items-center">
@@ -2789,8 +2789,8 @@ function KnapRecursionSlide() {
                 height={330}
                 dx={52}
                 dy={56}
-                nw={47}
-                label={(nd) => `f(${nd.n},${sim.js[nd.id]})`}
+                nw={58}
+                label={(nd) => `go(${nd.n},${sim.js[nd.id]})`}
               />
             </div>
             <Legend items={[["active", "executing now"], ["waiting", "on the stack"], ["done", "returned"], ["dup", "repeated state"]]} />
