@@ -2001,14 +2001,14 @@ function CoinProblemSlide() {
           <div className="grid" style={{ gridTemplateColumns: "1fr 1fr", gap: 14 }}>
             <div>
               <div className="muted" style={{ fontSize: 13.5 }}>Input</div>
-              <pre className="mono sample">{"3 11\n1 5 7"}</pre>
+              <pre className="mono sample">{"5 32\n1 6 10 15 21"}</pre>
             </div>
             <div>
               <div className="muted" style={{ fontSize: 13.5 }}>Output</div>
               <pre className="mono sample">{"3"}</pre>
             </div>
           </div>
-          <p className="muted" style={{ fontSize: 15.5, lineHeight: 1.5 }}>1 ≤ n ≤ 100, 1 ≤ x ≤ 10⁶, 1 ≤ cᵢ ≤ 10⁶. In the sample, 11 = 5 + 5 + 1.</p>
+          <p className="muted" style={{ fontSize: 15.5, lineHeight: 1.5 }}>1 ≤ n ≤ 100, 1 ≤ x ≤ 10⁶, 1 ≤ cᵢ ≤ 10⁶. In the sample, 32 = 21 + 10 + 1.</p>
           <p className="muted" style={{ fontSize: 15.5, lineHeight: 1.5 }}>With x up to 10⁶, trying every combination is out. We need one number per sum.</p>
         </div>
         <div className="panel p-6 flex flex-col gap-4">
