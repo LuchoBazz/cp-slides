@@ -1,3 +1,4 @@
+import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 /* -------------------------------------------------------------------------- */
@@ -28,7 +29,7 @@ const CLASSES: CourseClass[] = [
   //   slides: 16,
   //   minutes: 90,
   //   motif: 'curve',
-  //   href: 'slides/01-complexity',
+  //   href: '/slides/01-complexity',
   // },
   // {
   //   id: 2,
@@ -40,7 +41,7 @@ const CLASSES: CourseClass[] = [
   //   slides: 22,
   //   minutes: 100,
   //   motif: 'array',
-  //   href: 'slides/02-cpp-stl',
+  //   href: '/slides/02-cpp-stl',
   // },
   // {
   //   id: 3,
@@ -52,7 +53,7 @@ const CLASSES: CourseClass[] = [
   //   slides: 18,
   //   minutes: 95,
   //   motif: 'bars',
-  //   href: 'slides/03-binary-search',
+  //   href: '/slides/03-binary-search',
   // },
   // {
   //   id: 4,
@@ -64,7 +65,7 @@ const CLASSES: CourseClass[] = [
   //   slides: 17,
   //   minutes: 90,
   //   motif: 'prefix',
-  //   href: 'slides/04-prefix-sums',
+  //   href: '/slides/04-prefix-sums',
   // },
   // {
   //   id: 5,
@@ -76,7 +77,7 @@ const CLASSES: CourseClass[] = [
   //   slides: 19,
   //   minutes: 95,
   //   motif: 'intervals',
-  //   href: 'slides/05-greedy',
+  //   href: '/slides/05-greedy',
   // },
   // {
   //   id: 6,
@@ -88,7 +89,7 @@ const CLASSES: CourseClass[] = [
   //   slides: 21,
   //   minutes: 100,
   //   motif: 'graph',
-  //   href: 'slides/06-bfs-dfs',
+  //   href: '/slides/06-bfs-dfs',
   // },
   {
     id: 7,
@@ -100,7 +101,7 @@ const CLASSES: CourseClass[] = [
     slides: 25,
     minutes: 125,
     motif: 'dp',
-    href: 'slides/07-dynamic-programming',
+    href: '/slides/07-dynamic-programming',
   },
 ];
 
@@ -502,6 +503,11 @@ function ClassCard({
 /*  Page                                                                      */
 /* -------------------------------------------------------------------------- */
 export default function CourseSlidesDashboard() {
+  const { siteConfig: { baseUrl } } = useDocusaurusContext();
+  const classes = useMemo(
+    () => CLASSES.map((c) => ({ ...c, href: baseUrl + c.href.slice(1) })),
+    [baseUrl],
+  );
   const [query, setQuery] = useState('');
   const [topic, setTopic] = useState('All');
   const [sort, setSort] = useState<'newest' | 'oldest'>('newest');
@@ -509,11 +515,11 @@ export default function CourseSlidesDashboard() {
   const searchRef = useRef<HTMLInputElement>(null);
   const [theme, setTheme] = useTheme();
 
-  const latest = useMemo(() => CLASSES.reduce((a, b) => (a.date > b.date ? a : b)), []);
+  const latest = useMemo(() => classes.reduce((a, b) => (a.date > b.date ? a : b)), []);
 
   const topics = useMemo(() => {
     const counts = new Map<string, number>();
-    CLASSES.forEach((c) => c.topics.forEach((t) => counts.set(t, (counts.get(t) ?? 0) + 1)));
+    classes.forEach((c) => c.topics.forEach((t) => counts.set(t, (counts.get(t) ?? 0) + 1)));
     return Array.from(counts.entries());
   }, []);
 
@@ -528,7 +534,7 @@ export default function CourseSlidesDashboard() {
   );
 
   const visible = useMemo(() => {
-    const list = CLASSES.filter((c) => {
+    const list = classes.filter((c) => {
       if (topic !== 'All' && !c.topics.includes(topic)) return false;
       if (!terms.length) return true;
       const haystack =
@@ -721,7 +727,7 @@ export default function CourseSlidesDashboard() {
               className="w-full text-sm text-slate-500 sm:ml-auto sm:w-auto dark:text-slate-400"
               aria-live="polite"
             >
-              Showing {visible.length} of {CLASSES.length} classes
+              Showing {visible.length} of {classes.length} classes
             </span>
           </div>
         </div>
