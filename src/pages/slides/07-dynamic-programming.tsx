@@ -3158,11 +3158,6 @@ const CHECK_EXAMPLES: Record<string, { label: string; rows: string[]; cost: stri
     rows: ["dp[i] = fewest coins with sum exactly i", "dp[0] = 0, every other dp[i] = INF", "dp[i] = min(dp[i], dp[i − c] + 1) for each coin c ≤ i", "Bottom-up, i = 1 … x, trying every coin"],
     cost: "x states × n coins per transition = O(n · x)",
   },
-  dice: {
-    label: "Dice Combinations",
-    rows: ["dp[i] = number of ways to roll dice summing to i", "dp[0] = 1: rolling nothing makes 0", "dp[i] = Σ dp[i − k] for k = 1 … 6, mod 10⁹ + 7", "Bottom-up, i = 1 … n"],
-    cost: "n states × 6 per transition = O(n)",
-  },
   knap: {
     label: "0/1 knapsack",
     rows: ["dp[i][j] = best value from items 1..i with weight ≤ j", "dp[0][j] = 0: no items, no value", "dp[i][j] = max(dp[i − 1][j], dp[i − 1][j − wᵢ] + vᵢ)", "Bottom-up by item; one row, j from x down to wᵢ"],
