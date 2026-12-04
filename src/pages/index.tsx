@@ -28,7 +28,7 @@ const CLASSES: CourseClass[] = [
   //   slides: 16,
   //   minutes: 90,
   //   motif: 'curve',
-  //   href: '/slides/01-complexity',
+  //   href: 'slides/01-complexity',
   // },
   // {
   //   id: 2,
@@ -40,7 +40,7 @@ const CLASSES: CourseClass[] = [
   //   slides: 22,
   //   minutes: 100,
   //   motif: 'array',
-  //   href: '/slides/02-cpp-stl',
+  //   href: 'slides/02-cpp-stl',
   // },
   // {
   //   id: 3,
@@ -52,7 +52,7 @@ const CLASSES: CourseClass[] = [
   //   slides: 18,
   //   minutes: 95,
   //   motif: 'bars',
-  //   href: '/slides/03-binary-search',
+  //   href: 'slides/03-binary-search',
   // },
   // {
   //   id: 4,
@@ -64,7 +64,7 @@ const CLASSES: CourseClass[] = [
   //   slides: 17,
   //   minutes: 90,
   //   motif: 'prefix',
-  //   href: '/slides/04-prefix-sums',
+  //   href: 'slides/04-prefix-sums',
   // },
   // {
   //   id: 5,
@@ -76,7 +76,7 @@ const CLASSES: CourseClass[] = [
   //   slides: 19,
   //   minutes: 95,
   //   motif: 'intervals',
-  //   href: '/slides/05-greedy',
+  //   href: 'slides/05-greedy',
   // },
   // {
   //   id: 6,
@@ -88,7 +88,7 @@ const CLASSES: CourseClass[] = [
   //   slides: 21,
   //   minutes: 100,
   //   motif: 'graph',
-  //   href: '/slides/06-bfs-dfs',
+  //   href: 'slides/06-bfs-dfs',
   // },
   {
     id: 7,
@@ -100,7 +100,7 @@ const CLASSES: CourseClass[] = [
     slides: 25,
     minutes: 125,
     motif: 'dp',
-    href: '/slides/07-dynamic-programming',
+    href: 'slides/07-dynamic-programming',
   },
 ];
 
